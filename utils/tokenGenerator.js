@@ -10,8 +10,8 @@ const generateToken = async (email) => {
       .update(email)
       .digest("base64");
   } catch (error) {
-    // THE BUG: Empty catch block.
-    // Error is swallowed and undefined is returned.
+    console.log("Error : ",error)
+    throw error; // error was not thrown and it was swallowed
   }
 };
 

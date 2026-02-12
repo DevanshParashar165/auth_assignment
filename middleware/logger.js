@@ -7,6 +7,8 @@ const requestLogger = (req, res, next) => {
     console.log(`${req.method} ${req.url} -> ${res.statusCode} (${duration}ms)`);
   });
 
+  next(); // middleware not passed ahead
+
 };
 
 module.exports = requestLogger;

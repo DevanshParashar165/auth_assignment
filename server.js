@@ -2,7 +2,7 @@ const express = require("express");
 const cookieParser = require("cookie-parser");
 const jwt = require("jsonwebtoken");
 const requestLogger = require("./middleware/logger");
-const authMiddleware = require("./middleware/auth");
+const authMiddleware = require("./middleware/auth.js");
 const { generateToken } = require("./utils/tokenGenerator");
 
 const app = express();
@@ -15,6 +15,7 @@ const otpStore = {};
 // Middleware
 app.use(requestLogger);
 app.use(express.json());
+app.use(cookieParser());
 
 
 app.get("/", (req, res) => {
@@ -48,14 +49,17 @@ app.post("/auth/login", (req, res) => {
 
     // Store OTP
     otpStore[loginSessionId] = otp;
+    console.log("OTP : ",otp)
 
     console.log(`[OTP] Session ${loginSessionId} generated`);
 
     return res.status(200).json({
       message: "OTP sent",
       loginSessionId,
+      otp
     });
   } catch (error) {
+    console.log("Error : ",error)
     return res.status(500).json({
       status: "error",
       message: "Login failed",
@@ -83,7 +87,7 @@ app.post("/auth/verify-otp", (req, res) => {
       return res.status(401).json({ error: "Session expired" });
     }
 
-    if (parseInt(otp) !== otpStore[loginSessionId]) {
+    if (Number(otp) !== Number(otpStore[loginSessionId])) {
       return res.status(401).json({ error: "Invalid OTP" });
     }
 
@@ -109,32 +113,32 @@ app.post("/auth/verify-otp", (req, res) => {
 
 app.post("/auth/token", (req, res) => {
   try {
-    const token = req.headers.authorization;
+    const sessionId = req.cookies.session_token;
+    console.log("COOKIES:", req.cookies);
 
-    if (!token) {
-      return res
-        .status(401)
-        .json({ error: "Unauthorized - valid session required" });
+    if (!sessionId) {
+      return res.status(401).json({ error: "Unauthorized - valid session required" });
     }
 
-    const session = loginSessions[token.replace("Bearer ", "")];
+    const session = loginSessions[sessionId];
 
     if (!session) {
       return res.status(401).json({ error: "Invalid session" });
     }
 
-    // Generate JWT
+    if (Date.now() > session.expiresAt) {
+      return res.status(401).json({ error: "Session expired" });
+    }
+
     const secret = process.env.JWT_SECRET || "default-secret-key";
 
     const accessToken = jwt.sign(
       {
         email: session.email,
-        sessionId: token,
+        sessionId: sessionId,
       },
       secret,
-      {
-        expiresIn: "15m",
-      }
+      { expiresIn: "15m" }
     );
 
     return res.status(200).json({
@@ -148,6 +152,7 @@ app.post("/auth/token", (req, res) => {
     });
   }
 });
+
 
 // Protected route example
 app.get("/protected", authMiddleware, (req, res) => {
